@@ -96,8 +96,9 @@ textarea:focus-visible {
   background: white;
   border: 1px solid var(--line);
   border-radius: 18px;
-  overflow: hidden;
-  height: min(760px, calc(100dvh - 176px));
+  /* Errors and expanded input must remain reachable through page scrolling. */
+  overflow: visible;
+  height: auto;
   min-height: 480px;
   box-shadow: 0 8px 30px #25324a05;
 }
@@ -191,7 +192,8 @@ textarea:focus-visible {
   color: var(--ink);
 }
 .message-list {
-  flex: 1;
+  flex: none;
+  height: clamp(180px, 45dvh, 480px);
   overflow-y: auto;
   min-height: 120px;
   padding: 8px 28px 24px;
