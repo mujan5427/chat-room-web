@@ -338,6 +338,41 @@ it("shows a disconnected empty state when no server is configured", () => {
   );
 });
 
+it.each(["中文選字", "日本語の変換"])(
+  "does not send the WebKit confirming Enter after compositionend: %s",
+  (content) => {
+    ready();
+    const input = screen.getByLabelText<HTMLTextAreaElement>("訊息內容");
+    input.focus();
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: content } });
+    fireEvent.compositionEnd(input, { data: content });
+    const confirmationAllowed = fireEvent.keyDown(input, {
+      key: "Enter",
+      isComposing: false,
+      keyCode: 229,
+    });
+    expect(
+      requests.filter((item) => item.event === "message:send"),
+    ).toHaveLength(0);
+    expect(input.value).toBe(content);
+    expect(document.activeElement).toBe(input);
+    // Do not prevent the IME's confirmation action.
+    expect(confirmationAllowed).toBe(true);
+
+    const ordinaryEnterAllowed = fireEvent.keyDown(input, {
+      key: "Enter",
+      isComposing: false,
+      keyCode: 13,
+    });
+    expect(ordinaryEnterAllowed).toBe(false);
+    expect(
+      requests.filter((item) => item.event === "message:send"),
+    ).toHaveLength(1);
+    expect(request("message:send").payload).toEqual({ content });
+  },
+);
+
 const ackOutcomes = ["success", "failure", "timeout"] as const;
 function finishSend(outcome: (typeof ackOutcomes)[number]) {
   act(() => {

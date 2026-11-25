@@ -222,7 +222,9 @@ export function ChatRoom() {
                 if (
                   event.key === "Enter" &&
                   !event.shiftKey &&
-                  !event.nativeEvent.isComposing
+                  !event.nativeEvent.isComposing &&
+                  // WebKit may end composition before dispatching its confirming Enter.
+                  event.nativeEvent.keyCode !== 229
                 ) {
                   event.preventDefault();
                   send();
