@@ -360,8 +360,10 @@ textarea:focus-visible {
     font-size: 12px;
   }
   .chat-panel {
-    height: calc(100dvh - 190px);
-    min-height: 510px;
+    /* Let the page scroll when the form, errors, or composer need more room. */
+    height: auto;
+    min-height: 0;
+    overflow: visible;
     border-radius: 14px;
   }
   .join-form {
@@ -379,6 +381,8 @@ textarea:focus-visible {
     padding: 18px 20px 8px;
   }
   .message-list {
+    flex: none;
+    height: clamp(120px, 30dvh, 360px);
     padding: 8px 20px 18px;
   }
   .composer-area {
