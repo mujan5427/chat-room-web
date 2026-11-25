@@ -57,8 +57,10 @@ PR 尋找最新成功的 master Release workflow run 中未過期的 `bundle-bas
 ## PR 留言與權限
 
 分析 job 使用 `actions: read` 下載跨 run 基準，以及 `pull-requests: write` 更新留言。
-以固定標記尋找 bot 留言，每次 push 更新同一則；同 PR 的分析 job 以 concurrency
-限制同時執行，留言前另核對 PR 最新 head SHA，略過舊 commit 的報告。
+以固定標記尋找 bot 留言，每次 push 更新同一則。PR workflow 以 workflow 名稱與 PR 編號
+分組設定 concurrency（無 PR 編號時使用 ref），新 run 會取消同組的舊 run，
+涵蓋 `check` 與 `bundle-analysis`；不同 PR 或不同 workflow 使用不同群組。
+留言前另核對 PR 最新 head SHA，略過舊 commit 的報告。
 報告同時寫入 workflow summary 與 artifact。
 
 GitHub 對 fork PR 的 token 不提供寫入留言權限，因此 fork PR 保留 summary 與 artifact，
