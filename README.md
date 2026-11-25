@@ -74,3 +74,41 @@ Socket.IO 預設使用 `/socket.io` path，採預設 polling/WebSocket 升級與
 
 不需自訂 `vercel.json`、自訂 server 或額外 rewrite。Socket.IO server 應部署至可維持長連線的獨立服務；
 本 repository 僅部署前端。請勿把外部 API 的路徑 rewrite 到 Next.js 首頁。
+
+## 自動發版
+
+GitHub Actions 在 push 到 `master` 且 `check` job 的 lint、型別檢查、測試與 production build
+全部通過後執行 `npm run release`。PR、其他分支及 tag push 不會發版。
+發版 job 會取得完整 Git 歷史與 tags，並以 concurrency 避免同時執行發版。
+
+版本完全由 semantic-release 依上次發版 tag 之後的 Conventional Commits 決定：
+
+| Commit | 版本變動 |
+| --- | --- |
+| `fix(chat): handle disconnect` | patch |
+| `feat(chat): support reactions` | minor |
+| `feat(api)!: change message format` 或包含 `BREAKING CHANGE:` footer | major |
+| 只有 `docs`、`chore`、`test` 等非 breaking commits | 不發版 |
+
+若同一批包含多種變動，採最高版本等級。沒有既有 release tag 時，首次符合發版條件的版本預設為 `1.0.0`。
+semantic-release 會產生 release notes、建立 `v<version>` tag 與 GitHub Release。
+`@semantic-release/npm` 在發版 runner 的 prepare 階段更新 `package.json` 與 `package-lock.json`，
+但設定 `npmPublish: false`，不發布 npm 套件；本專案維持 `private: true`。
+版本檔不回寫 `master`，正式版本以 Git tag / GitHub Release 為準，請勿手動 bump version 或建立發版 tag。
+
+發版使用 GitHub Actions 自動提供的 `GITHUB_TOKEN`，僅 release job 取得 `contents: write`，
+不需要 npm token 或個人 PAT。已關閉 issue / PR 自動留言與標籤，不需對應寫入權限。
+若 repository rules 限制 tag 建立，須由管理員確認 release job 可建立 `v*` tags；勿停用分支保護。
+可在有 GitHub 存取權限的環境執行 `npm run release -- --dry-run` 預覽下一次版本與 release notes；
+dry run 不會建立 tag 或 Release，也不會執行 prepare 階段。
+
+### GitHub repository 設定
+
+在 repository 的 **Settings → General** 設定：
+
+1. **Default branch**：`master`，新 PR 預設以此為目標；建立 PR 時也應確認 base 為 `master`。
+2. **Pull Requests**：啟用 **Allow rebase merging**，關閉 **Allow merge commits** 與 **Allow squash merging**，
+   以 **Rebase and merge** 保留每筆 Conventional Commit，讓 semantic-release 正確判定版本。
+
+這些設定由 GitHub 管理，不會因合併 workflow 自動套用。每筆 PR commit 都應符合 Conventional Commits，
+不能只依賴 PR 標題。請勿手動執行 `npm version`，也不要另外建立版本判定或更新腳本。
