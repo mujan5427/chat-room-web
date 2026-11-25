@@ -28,6 +28,29 @@ npm start
 PR Validation workflow 僅在建立、重新開啟或更新 PR 時執行以上檢查與 production build。
 功能分支 push 不會觸發 workflow；有 PR 時由 `pull_request` 事件驗證一次。
 
+## Agent Skills
+
+專案級 skills 位於 `.agents/skills/`，連同 `skills-lock.json` 納入版本控制，
+coding agent 可直接從 checkout 讀取，不需要全域安裝。
+
+| Skill | 來源 |
+| --- | --- |
+| `next-best-practices` | `vercel-labs/openreview` |
+| `vercel-react-best-practices` | `vercel-labs/agent-skills` |
+| `vitest` | `antfu/skills` |
+| `web-design-guidelines` | `vercel-labs/agent-skills` |
+| `vercel-composition-patterns` | `vercel-labs/agent-skills` |
+| `frontend-design` | `anthropics/skills` |
+
+鎖定檔記錄來源、commit、skill 路徑與內容雜湊，並保留原有的 `find-skills`。
+完整 skill 檔案已隨 Git 提供，還原時可直接使用對應的專案 commit。
+
+`openreview` 中的 `next-best-practices` 位於 `.agents/skills/next-best-practices/`。
+Skills 1.9.0 的 `add` 與 `experimental_install` 會排除來源專案已安裝的 skills，
+因此無法直接下載此 skill。本次從指定來源的固定 commit 安裝完整目錄，
+並在鎖定檔記錄 GitHub 來源與該路徑；未來重新取得此 skill 時，
+需 checkout 鎖定的來源 commit，再複製該目錄。
+
 ## 目錄與職責
 
 ```text
