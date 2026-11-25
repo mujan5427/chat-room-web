@@ -27,7 +27,9 @@ Zod 在 socket 邊界驗證回覆與廣播，格式不符時不啟用送出或�
 
 1. 使用者填寫暱稱、身份別，按「加入聊天室」。若尚未連線，保留提交的資料等待連線。
 2. 連線後送出 room:join，成功 acknowledgment 前停用輸入與送出。
-3. 送出訊息後等待 acknowledgment，成功才清空草稿；失敗顯示 server error.message。
+3. 送出訊息後等待 acknowledgment，期間輸入框保持可編輯及原有焦點，但不可再次送出。
+   成功時僅清空未再編輯的原草稿，不覆蓋等待期間的新編輯；失敗顯示 server error.message，
+   保留目前草稿。成功、失敗或逾時皆不主動移動焦點。
 4. 訊息僅由 message:new 加入，依 messageId 去重、createdAt 升序排序，
    時間相同時依 messageId 字串順序排序。時間以使用者的本機時區顯示。
 5. 斷線時立即停用送出，保留已載入訊息與草稿。重連時使用最後提交的暱稱與身份別

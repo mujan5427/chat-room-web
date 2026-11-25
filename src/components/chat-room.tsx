@@ -27,6 +27,7 @@ export function ChatRoom() {
   const [nickname, setNickname] = useState("");
   const [identity, setIdentity] = useState<ChatProfile["identity"]>("member");
   const [draft, setDraft] = useState("");
+  const draftRevision = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const locked = ["joining", "joined", "waiting"].includes(chat.membership);
@@ -63,8 +64,9 @@ export function ChatRoom() {
   }
   function send(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    const submittedRevision = draftRevision.current;
     chat.send(draft, () => {
-      setDraft("");
+      if (draftRevision.current === submittedRevision) setDraft("");
       stickToBottom.current = true;
     });
   }
@@ -209,9 +211,13 @@ export function ChatRoom() {
               placeholder="說點什麼吧！"
               rows={1}
               value={draft}
-              disabled={!chat.canSend || chat.isSending}
+              disabled={!chat.canSend}
+              aria-busy={chat.isSending}
               aria-describedby="composer-guidance"
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                ++draftRevision.current;
+                setDraft(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (
                   event.key === "Enter" &&

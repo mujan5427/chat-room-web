@@ -337,3 +337,92 @@ it("shows a disconnected empty state when no server is configured", () => {
     true,
   );
 });
+
+const ackOutcomes = ["success", "failure", "timeout"] as const;
+function finishSend(outcome: (typeof ackOutcomes)[number]) {
+  act(() => {
+    if (outcome === "timeout")
+      request("message:send").ack(new Error("timeout"));
+    else if (outcome === "failure")
+      request("message:send").ack(null, {
+        ok: false,
+        error: { code: "REJECTED", message: "請重試" },
+      });
+    else request("message:send").ack(null, { ok: true, messageId: "sent" });
+  });
+}
+
+it.each(ackOutcomes)(
+  "keeps the focused composer editable while sending and after %s",
+  (outcome) => {
+    ready();
+    const input = screen.getByLabelText<HTMLTextAreaElement>("訊息內容");
+    input.focus();
+    fireEvent.change(input, { target: { value: "第一則訊息" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "傳送中" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(
+      requests.filter((item) => item.event === "message:send"),
+    ).toHaveLength(1);
+    finishSend(outcome);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe(outcome === "success" ? "" : "第一則訊息");
+    fireEvent.change(input, { target: { value: "繼續聊天" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(
+      requests.filter((item) => item.event === "message:send"),
+    ).toHaveLength(2);
+  },
+);
+
+it.each(ackOutcomes)("preserves edits made while waiting for %s", (outcome) => {
+  ready();
+  const input = screen.getByLabelText<HTMLTextAreaElement>("訊息內容");
+  fireEvent.change(input, { target: { value: "已送出的訊息" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.change(input, { target: { value: "等待期間的新草稿" } });
+  finishSend(outcome);
+  expect(input.value).toBe("等待期間的新草稿");
+  expect(request("message:send").payload).toEqual({ content: "已送出的訊息" });
+});
+
+it.each(ackOutcomes)(
+  "does not steal focus from another control after %s",
+  (outcome) => {
+    render(
+      <>
+        <ChatRoom />
+        <button type="button">其他操作</button>
+      </>,
+    );
+    event("connect");
+    enter();
+    act(() => request("room:join").ack(null, { ok: true }));
+    const input = screen.getByLabelText<HTMLTextAreaElement>("訊息內容");
+    input.focus();
+    fireEvent.change(input, { target: { value: "傳送測試" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const other = screen.getByRole("button", { name: "其他操作" });
+    other.focus();
+    finishSend(outcome);
+    expect(document.activeElement).toBe(other);
+  },
+);
+
+it("preserves an edited draft even if the user changes it back to the submitted text", () => {
+  ready();
+  const input = screen.getByLabelText<HTMLTextAreaElement>("訊息內容");
+  fireEvent.change(input, { target: { value: "相同文字" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.change(input, { target: { value: "編輯中" } });
+  fireEvent.change(input, { target: { value: "相同文字" } });
+  finishSend("success");
+  expect(input.value).toBe("相同文字");
+});
