@@ -77,6 +77,12 @@ Socket.IO 預設使用 `/socket.io` path，採預設 polling/WebSocket 升級與
 
 ## 自動發版
 
+CI 分為 `setup → check → release` 三個 job。`setup` 依 `.nvmrc` 設定 Node.js、執行一次 `npm ci`，
+並將 `node_modules` 打包成 tar.gz artifact（保留一天），保留 symbolic links 與執行權限。
+`check` 與 `release` 使用相同 Node.js 版本，下載該次 workflow 的依賴 artifact 後執行各自步驟，
+不再重複安裝依賴。每個 job 的 runner 彼此隔離，因此仍各自取得程式碼並設定 Node.js。
+`setup` 失敗會阻擋後續 jobs；`check` 失敗也會阻擋發版。artifact 過期後須重跑整個 workflow。
+
 GitHub Actions 在 push 到 `master` 且 `check` job 的 lint、型別檢查、測試與 production build
 全部通過後執行 `npm run release`。PR、其他分支及 tag push 不會發版。
 發版 job 會取得完整 Git 歷史與 tags，並以 concurrency 避免同時執行發版。
