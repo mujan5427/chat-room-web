@@ -1,3 +1,40 @@
+# Documentation Guidelines
+
+## `DESIGN.md`
+
+The shared frontend design system document. Record interface design standards
+and shared component specifications here so pages and components use consistent
+visual styles and interaction patterns.
+
+## `LESSON.md`
+
+Record problems encountered and lessons learned. Each entry must include:
+
+- Date and time
+- Title
+- Scope
+- Problem description
+- Root cause
+- Fix
+- Preventive measures
+
+## `docs/architecture/adr/*.md`
+
+Record technical architecture decisions as Markdown files in this directory.
+Each decision record must include:
+
+- Date and time
+- Title
+- Scope
+- Decision outcome
+- Reasons
+- Rejected alternatives
+
+## `docs/reference/*.md`
+
+Store reference documentation as Markdown files in this directory, including
+API documentation and permission definitions.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
