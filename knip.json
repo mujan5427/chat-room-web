@@ -1,0 +1,5 @@
+{
+  "$schema": "https://unpkg.com/knip/schema.json",
+  "entry": [".github/scripts/*.cjs", "scripts/*.mjs"],
+  "ignoreDependencies": ["axios", "socket.io-client"]
+}
