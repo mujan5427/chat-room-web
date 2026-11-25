@@ -35,3 +35,21 @@ jobs:
       - run: npm run release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  bundle-baseline:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build -- --analyze
+      - run: node scripts/bundle-analysis.mjs baseline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-baseline
+          path: .next/diagnostics/bundle-baseline.json
+          include-hidden-files: true
+          if-no-files-found: error

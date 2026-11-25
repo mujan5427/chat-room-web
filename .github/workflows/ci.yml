@@ -3,6 +3,9 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,4 +19,67 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: npm run build -- --analyze
+      - name: Upload bundle diagnostics and client chunks
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-diagnostics
+          path: |
+            .next/diagnostics/
+            .next/static/**/*.js
+          include-hidden-files: true
+          if-no-files-found: error
+  bundle-analysis:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle-diagnostics
+          path: .next
+      - name: Find latest successful master baseline
+        id: baseline
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const find = require('./.github/scripts/find-bundle-baseline.cjs');
+            await find({ github, context, core });
+      - name: Download master baseline
+        if: steps.baseline.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: bundle-baseline
+          path: .next/baseline
+          run-id: ${{ steps.baseline.outputs.run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Analyze bundle sizes, dependencies, and budgets
+        run: node scripts/bundle-analysis.mjs report
+      - name: Add analysis to workflow summary
+        run: cat .next/diagnostics/bundle-analysis/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload full analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-analysis
+          path: .next/diagnostics/bundle-analysis/
+          include-hidden-files: true
+          if-no-files-found: warn
+      # Fork PR tokens cannot write comments; their report is still in the summary/artifact.
+      - name: Update PR analysis comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const comment = require('./.github/scripts/comment-bundle-analysis.cjs');
+            await comment({ github, context });
