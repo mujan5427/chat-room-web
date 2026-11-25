@@ -91,14 +91,29 @@ GitHub Actions 在 push 到 `master` 且 `check` job 的 lint、型別檢查、�
 | 只有 `docs`、`chore`、`test` 等非 breaking commits | 不發版 |
 
 若同一批包含多種變動，採最高版本等級。沒有既有 release tag 時，首次符合發版條件的版本預設為 `1.0.0`。
-semantic-release 會產生 release notes、建立 `v<version>` tag 與 GitHub Release。
+semantic-release 會產生 release notes、建立 `<version>` tag 與同名 GitHub Release（例如 `1.0.1`），所有版本號皆不含前綴。
 `@semantic-release/npm` 在發版 runner 的 prepare 階段更新 `package.json` 與 `package-lock.json`，
 但設定 `npmPublish: false`，不發布 npm 套件；本專案維持 `private: true`。
-版本檔不回寫 `master`，正式版本以 Git tag / GitHub Release 為準，請勿手動 bump version 或建立發版 tag。
+接著 `@semantic-release/git` 只提交 `package.json` 與 `package-lock.json` 並推送回 `master`，
+commit 訊息為 `chore(release): <version> [skip ci]`；semantic-release 再將該 commit 標記為同版本 tag，
+並建立 GitHub Release。正式版本仍以 Git tag / GitHub Release 為準，版本檔與該次發版一致。
+release commit 的 `[skip ci]` 與 `GITHUB_TOKEN` 的事件限制避免重複觸發發版；原始變更必須先通過全部檢查。
+請勿自行 bump version 或建立發版 tag。
+
+### 舊版本遷移
+
+首次執行新流程時，release job 會將舊的帶前綴 tag（例如 `v1.0.0`）轉為 `1.0.0`，
+新 tag 保留完全相同的 Git object。既有 GitHub Release 會改為同名無前綴版本，保留 Release ID、內容與附件，
+確認後才刪除舊 tag。若新名稱已指向不同 Git object、Release 不可變，或缺少 tag 修改權限，流程會失敗並停止發版，
+不會覆寫現有 tag。遷移可重複執行；後續只會處理尚未轉換的舊 tag。
+舊 tag 與 Release URL 可能失效，外部引用需改用新名稱。repository 的版本檔已先校正為目前正式版本 `1.0.0`；
+下一次發版仍由 semantic-release 依正式 tag 與新 commits 判定，不會重新從初始版本開始。
 
 發版使用 GitHub Actions 自動提供的 `GITHUB_TOKEN`，僅 release job 取得 `contents: write`，
 不需要 npm token 或個人 PAT。已關閉 issue / PR 自動留言與標籤，不需對應寫入權限。
-若 repository rules 限制 tag 建立，須由管理員確認 release job 可建立 `v*` tags；勿停用分支保護。
+release job 需要推送版本檔至 `master`，以及建立、遷移版本 tags 的權限。
+若 repository rules 要求所有變更走 PR、限制 bot push 或 tag 建立／刪除，須由管理員確認現有發版身份符合規則；
+workflow 不會停用分支保護、使用 force push 或自動繞過規則。權限不足時應修正身份／規則相容性後再發版。
 可在有 GitHub 存取權限的環境執行 `npm run release -- --dry-run` 預覽下一次版本與 release notes；
 dry run 不會建立 tag 或 Release，也不會執行 prepare 階段。
 
