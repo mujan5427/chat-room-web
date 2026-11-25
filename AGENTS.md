@@ -154,6 +154,12 @@ The task is considered delivered when the PR has been successfully created.
 
 # Documentation Guidelines
 
+## Root `README.md` Policy
+
+- Do not create or recreate `README.md` in the project root (`/README.md`).
+- Coding agents must follow this rule for all subsequent tasks, including
+  documentation updates and project setup.
+
 ## `DESIGN.md`
 
 The shared frontend design system document. Record interface design standards
