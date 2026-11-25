@@ -1,0 +1,6 @@
+# Repository-root paths, followed by the reason for blocking any staged change.
+# Format: /path|reason (literal paths; no glob patterns).
+/README.md|Root README.md must not be added or changed.
+/.gitignore|Changes to the root .gitignore are prohibited.
+/.nvmrc|Changes to the root .nvmrc are prohibited.
+/AGENTS.md|Changes to the root AGENTS.md are prohibited.
