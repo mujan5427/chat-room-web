@@ -1,6 +1,5 @@
-name: CI
+name: PR Validation
 on:
-  push:
   pull_request:
 permissions:
   contents: read
@@ -18,34 +17,3 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-  release:
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: release-master
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          # Keep the job-scoped token available for the post-migration fetch.
-          persist-credentials: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - name: Normalize legacy release tags
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const normalize = require('./.github/scripts/normalize-release-tags.cjs');
-            await normalize({ github, context, core });
-      - name: Refresh tags after normalization
-        run: git fetch origin --prune --prune-tags --tags
-      - run: npm run release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
