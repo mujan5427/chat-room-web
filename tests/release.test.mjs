@@ -51,8 +51,8 @@ describe("release commit conventions", () => {
         cwd: process.cwd(),
         options: { repositoryUrl: "https://github.com/mujan5427/chat-room-web.git" },
         commits: [{ hash: "abc1234", message: "feat(chat): support reactions" }],
-        lastRelease: { version: "1.0.0", gitTag: "v1.0.0" },
-        nextRelease: { version: "1.1.0", gitTag: "v1.1.0" },
+        lastRelease: { version: "1.0.0", gitTag: "1.0.0" },
+        nextRelease: { version: "1.1.0", gitTag: "1.1.0" },
         logger,
       },
     );
