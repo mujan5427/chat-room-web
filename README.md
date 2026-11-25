@@ -25,7 +25,8 @@ npm start
 ```
 
 `typecheck` 會先產生 App Router 型別，可在乾淨 checkout 直接執行。
-CI 會執行以上檢查與 production build。
+PR Validation workflow 僅在建立、重新開啟或更新 PR 時執行以上檢查與 production build。
+功能分支 push 不會觸發 workflow；有 PR 時由 `pull_request` 事件驗證一次。
 
 ## 目錄與職責
 
@@ -77,8 +78,14 @@ Socket.IO 預設使用 `/socket.io` path，採預設 polling/WebSocket 升級與
 
 ## 自動發版
 
-GitHub Actions 在 push 到 `master` 且 `check` job 的 lint、型別檢查、測試與 production build
-全部通過後執行 `npm run release`。PR、其他分支及 tag push 不會發版。
+GitHub Actions 分為兩份 workflow：
+
+- `.github/workflows/ci.yml`（PR Validation）：只監聽 `pull_request`，在 `check` job 中依序完成
+  checkout、Node.js 設定、`npm ci`，再執行 lint、型別檢查、測試與 production build；沒有 release job。
+- `.github/workflows/release.yml`（Release）：只監聽 `master` 的 `push`，完成環境設定與 `npm ci`
+  後執行既有 tag 遷移及 `npm run release`，不重跑 `check`。PR、其他分支及 tag push 不會發版。
+
+正式分支的驗證保證由下述分支保護提供，必須在 GitHub 設定完成後才成立。
 發版 job 會取得完整 Git 歷史與 tags，並以 concurrency 避免同時執行發版。
 
 版本完全由 semantic-release 依上次發版 tag 之後的 Conventional Commits 決定：
@@ -127,3 +134,22 @@ dry run 不會建立 tag 或 Release，也不會執行 prepare 階段。
 
 這些設定由 GitHub 管理，不會因合併 workflow 自動套用。每筆 PR commit 都應符合 Conventional Commits，
 不能只依賴 PR 標題。請勿手動執行 `npm version`，也不要另外建立版本判定或更新腳本。
+
+### `master` 合併保護（AWA-116）
+
+以下是需要由管理員在 GitHub 套用的設定，不會隨 workflow 合併自動生效：
+
+1. 在 **Settings → Branches** 的 `master` 保護規則，或針對 `master` 的 active ruleset，
+   啟用 **Require a pull request before merging**，限制一般開發者直接 push。
+2. 啟用 **Require status checks to pass before merging**，將 GitHub Actions 的 `check` 設為必要檢查。
+   保留 job 名稱 `check`，避免既有 required check 因改名而卡住；不要將 `release` 設為必要檢查。
+3. 啟用 **Require branches to be up to date before merging**，讓最新 `master` 的整合結果通過驗證才可合併。
+4. 禁止 force push 與分支刪除，並確認管理員及其他 bypass 身份不會讓一般功能變更跳過 PR 驗證。
+
+套用前先確認現有發版身份可回寫 `package.json` 與 `package-lock.json`。一般 `GITHUB_TOKEN` 的
+`contents: write` 並不保證能繞過 required PR / status checks；嚴格保護可能阻擋現有版本回寫。
+若被阻擋，管理員需先確定受控的發版身份與規則相容方案；不要為了發版放寬所有開發者的保護，
+也不要把尚未驗證的 App / PAT bypass 當作本 workflow 已具備的能力。
+
+驗收時確認：PR 只顯示 `check`，更新 PR 只產生一次驗證；`check` 失敗或尚未完成時無法合併；
+一般開發者不能直接 push `master`；合併後只觸發 Release，且版本回寫與 tag / GitHub Release 均成功。
