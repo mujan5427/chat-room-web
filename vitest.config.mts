@@ -57,6 +57,7 @@ export default defineConfig({
           branches: 85,
         },
         "src/hooks/use-chat*.ts": {
+          perFile: true,
           statements: 90,
           lines: 90,
           functions: 90,
