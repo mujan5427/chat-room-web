@@ -14,7 +14,7 @@ node scripts/bundle-analysis.mjs report
 
 產出位於 `.next/diagnostics/bundle-analysis/`：
 
-- `summary.md`：Bundle Size、Knip、Budget 三張表。
+- `summary.md`：Bundle Size（含上限、使用率與狀態）、Knip 兩張表。
 - `bundle-report.json`：各路由的原始 byte 數、差異、預算狀態與 Knip 摘要。
 - `knip.json`：Knip 完整清單。
 - `route-bundle-stats.json`：Next.js 原始路由分析資料。

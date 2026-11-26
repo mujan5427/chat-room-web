@@ -131,14 +131,35 @@ describe("Knip and report generation", () => {
     expect(JSON.parse(await readFile(join(output, "route-bundle-stats.json"), "utf8"))).toHaveLength(1);
   });
 
-  it("produces exactly three tables with safe cells, missing deltas and budget status", () => {
+  it("produces exactly two tables with safe cells, missing deltas and unset budgets", () => {
     const routes = compareBundles({ routes: [{ route: "/x|<script>", uncompressedBytes: 2048, gzipBytes: 1024 }] }, budgets);
     const result = renderReport({ routes, knip: [{ category: "exports", count: 1, items: ["<b>|`export`"] }] });
     expect(result.startsWith("<!-- awa-bundle-analysis -->")).toBe(true);
-    expect(result.match(/^\| ---/gm)).toHaveLength(3);
-    expect(result).toContain("2.00 KiB | 1.00 KiB | –");
-    expect(result).toContain("⚪ 未設定");
+    expect(result.match(/^\| ---/gm)).toHaveLength(2);
+    expect(result.match(/^### .+$/gm)).toEqual(["### Bundle Size", "### Knip"]);
+    expect(result).toContain("| 路由 | 未壓縮 | gzip | 與 master 相比 | 上限 | 使用率 | 狀態 |");
+    expect(result).toContain("| --- | ---: | ---: | ---: | ---: | ---: | --- |");
+    expect(result).toContain("| /x&#124;&lt;script&gt; | 2.00 KiB | 1.00 KiB | – | 未設定 | – | ⚪ 未設定 |");
+    expect(result).toContain("| exports | 1 | &lt;b&gt;&#124;&#96;export&#96; |");
     expect(result).not.toContain("<script>");
     expect(result).toContain("&#124;");
+  });
+
+  it("renders one row per route with uncompressed budget usage and signed master deltas", () => {
+    const sizes = { routes: [
+      { route: "/below", uncompressedBytes: 89 * 1024, gzipBytes: 1024 },
+      { route: "/near", uncompressedBytes: 90 * 1024, gzipBytes: 1024 },
+      { route: "/limit", uncompressedBytes: 100 * 1024, gzipBytes: 1024 },
+      { route: "/over", uncompressedBytes: 101 * 1024, gzipBytes: 1024 },
+    ] };
+    const limits = { version: 1, routes: Object.fromEntries(sizes.routes.map(({ route }) => [route, 100 * 1024])) };
+    const baseline = { routes: sizes.routes.map((row) => ({ ...row, uncompressedBytes: 90 * 1024 })) };
+    const result = renderReport({ routes: compareBundles(sizes, limits, baseline), knip: [] });
+    expect(result.split("\n").filter((line) => line.startsWith("| /"))).toEqual([
+      "| /below | 89.00 KiB | 1.00 KiB | −1.00 KiB | 100.00 KiB | 89.0% | ✅ 低於上限 90% |",
+      "| /near | 90.00 KiB | 1.00 KiB | +0.00 KiB | 100.00 KiB | 90.0% | ⚠️ 接近上限 |",
+      "| /limit | 100.00 KiB | 1.00 KiB | +10.00 KiB | 100.00 KiB | 100.0% | ⚠️ 接近上限 |",
+      "| /over | 101.00 KiB | 1.00 KiB | +11.00 KiB | 100.00 KiB | 101.0% | ❌ 超過上限 |",
+    ]);
   });
 });
