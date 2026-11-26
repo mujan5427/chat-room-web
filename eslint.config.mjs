@@ -24,6 +24,9 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    "coverage/**",
+    ".stryker-tmp/**",
+    "tests/artifacts/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

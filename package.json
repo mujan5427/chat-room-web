@@ -11,7 +11,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "release": "semantic-release",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "STRYKER_MUTATION=1 stryker run",
+    "test:e2e": "playwright test --project chromium --project webkit",
+    "test:e2e:all": "CHAT_E2E_FULL=1 playwright test --project chromium --project firefox --project webkit",
+    "test:e2e:system": "CHAT_SYSTEM_TEST=1 playwright test --project system"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
@@ -24,16 +31,20 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/git": "^10.0.1",
     "@semantic-release/github": "^12.0.11",
     "@semantic-release/npm": "^13.2.0",
     "@semantic-release/release-notes-generator": "^14.1.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/turbopack": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.1",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
@@ -41,10 +52,11 @@
     "jsdom": "^31.0.1",
     "knip": "^6.48.0",
     "semantic-release": "^25.0.9",
+    "socket.io": "4.8.4",
     "tailwindcss": "^4.3.5",
     "typescript": "^5",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.1"
+    "vitest": "5.1.1"
   },
   "engines": {
     "node": "24.x"

@@ -18,7 +18,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
       - run: npm run build -- --analyze
       - name: Upload bundle diagnostics and client chunks
         uses: actions/upload-artifact@v4
@@ -29,8 +28,36 @@ jobs:
             .next/static/**/*.js
           include-hidden-files: true
           if-no-files-found: error
-  bundle-analysis:
+  tests:
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Unit, integration and combined coverage
+        run: npm run test:coverage
+      - name: Core protocol and hook mutation testing
+        run: npm run test:mutation
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Production browser regressions
+        run: npm run test:e2e
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-test-evidence
+          path: |
+            coverage/
+            tests/artifacts/
+          include-hidden-files: true
+          if-no-files-found: error
+  bundle-analysis:
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
