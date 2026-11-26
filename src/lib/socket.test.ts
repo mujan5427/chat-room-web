@@ -11,10 +11,14 @@ it("does not connect to the Vercel origin when no socket URL is supplied", async
   expect(io).not.toHaveBeenCalled();
 });
 
-it("creates an owned connection without automatically opening it", async () => {
+it("creates an owned websocket-only connection without automatically opening it", async () => {
   vi.stubEnv("NEXT_PUBLIC_SOCKET_URL", "https://socket.example.com");
   const { createChatSocket } = await import("./socket");
   const { io } = await import("socket.io-client");
   expect(createChatSocket()).not.toBeNull();
-  expect(io).toHaveBeenCalledWith("https://socket.example.com", { autoConnect: false, forceNew: true });
+  expect(io).toHaveBeenCalledWith("https://socket.example.com", {
+    autoConnect: false,
+    forceNew: true,
+    transports: ["websocket"],
+  });
 });
