@@ -100,15 +100,12 @@ export function renderReport(report) {
     "## Bundle Analysis",
     "僅供參考：套件發現與預算狀態不阻擋合併。差異以未壓縮 First Load JS 計算，gzip 為各獨立 JS chunk 壓縮後的總和。",
     "### Bundle Size",
-    "| 路由 | 未壓縮 | gzip | 與 master 相比 |",
-    "| --- | ---: | ---: | ---: |",
-    ...report.routes.map((row) => `| ${cell(row.route)} | ${size(row.uncompressedBytes)} | ${size(row.gzipBytes)} | ${row.deltaBytes === null ? "–" : `${row.deltaBytes >= 0 ? "+" : "−"}${size(Math.abs(row.deltaBytes))}`} |`),
+    "| 路由 | 未壓縮 | gzip | 與 master 相比 | 上限 | 使用率 | 狀態 |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
+    ...report.routes.map((row) => `| ${cell(row.route)} | ${size(row.uncompressedBytes)} | ${size(row.gzipBytes)} | ${row.deltaBytes === null ? "–" : `${row.deltaBytes >= 0 ? "+" : "−"}${size(Math.abs(row.deltaBytes))}`} | ${row.budget.limit === null ? "未設定" : size(row.budget.limit)} | ${row.budget.usage === null ? "–" : `${(row.budget.usage * 100).toFixed(1)}%`} | ${row.budget.status} |`),
     "", "### Knip",
     "| 類別 | 數量 | 項目 |", "| --- | ---: | --- |",
     ...report.knip.map((row) => `| ${cell(row.category)} | ${row.count} | ${row.items.slice(0, 10).map((item) => cell(item).slice(0, 160)).join("<br>") || "–"}${row.count > 10 ? "<br>…完整清單見 artifact" : ""} |`),
-    "", "### Budget",
-    "| 路由 | 目前 | 上限 | 使用率 | 狀態 |", "| --- | ---: | ---: | ---: | --- |",
-    ...report.routes.map((row) => `| ${cell(row.route)} | ${size(row.uncompressedBytes)} | ${row.budget.limit === null ? "未設定" : size(row.budget.limit)} | ${row.budget.usage === null ? "–" : `${(row.budget.usage * 100).toFixed(1)}%`} | ${row.budget.status} |`),
     "", "完整 Knip 清單與原始數字請見本次 workflow 的 `bundle-analysis` artifact。",
   ];
   return `${lines.join("\n")}\n`;
