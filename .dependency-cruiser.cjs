@@ -8,19 +8,24 @@ const source = "^src/";
 const testCode = "(?:^|/)(?:__tests__|tests)/|\\.(?:test|spec)\\.[cm]?[jt]sx?$";
 const production = { path: source, pathNot: testCode };
 
-// Chat still lives in the original directories. Keep these paths until it moves.
-const chatUi = "^src/components/chat-room\\.tsx$";
-const chatHooks = "^src/hooks/use-chat-(?:room|socket)\\.ts$";
-const chatStore = "^src/stores/chat-ui-store\\.ts$";
-const chatProtocol = "^src/lib/chat-protocol\\.ts$";
-const chatSocket = "^src/lib/socket\\.ts$";
+// Match the same module at its original location or anywhere in the Chat feature.
+function chatModulePath(legacyDirectory, filePattern) {
+  const featureRoot = "src/features/chat/";
+  return `^(?:src/${legacyDirectory}/|${featureRoot}|${featureRoot}.*/)${filePattern}$`;
+}
+
+const chatUi = chatModulePath("components", "chat-room\\.tsx");
+const chatHooks = chatModulePath("hooks", "use-chat-(?:room|socket)\\.ts");
+const chatStore = chatModulePath("stores", "chat-ui-store\\.ts");
+const chatProtocol = chatModulePath("lib", "chat-protocol\\.ts");
+const chatSocket = chatModulePath("lib", "socket\\.ts");
+const chatModules = [chatUi, chatHooks, chatStore, chatProtocol, chatSocket];
 const socketPackage = "socket\\.io-client(?:/|$)";
 const socketTarget = `^(?:node_modules/)?${socketPackage}`;
 const socketSpecifier = new RegExp(`^(?:(?:.*/)?node_modules/)?${socketPackage}`);
-const socketSourceExclusions = [testCode, chatSocket];
+const socketSourceExclusions = [testCode, "^src/lib/socket\\.ts$"];
 const socketExcludedSource = new RegExp(socketSourceExclusions.join("|"));
-const legacyChat = [chatUi, chatHooks, chatStore, chatProtocol, chatSocket];
-const features = [...legacyChat, "^src/features/[^/]+/"];
+const features = [...chatModules, "^src/features/[^/]+/"];
 const sharedHttp = "^src/lib/http\\.ts$";
 const shared = [
   sharedHttp,
@@ -30,7 +35,7 @@ const shared = [
 const app = "^src/app/";
 
 const featureDirectory = join(__dirname, "src/features");
-const featurePaths = new Map([["chat", legacyChat]]);
+const featurePaths = new Map([["chat", chatModules]]);
 if (existsSync(featureDirectory)) {
   for (const entry of readdirSync(featureDirectory, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -148,8 +153,8 @@ module.exports = {
     ...chatLayers.map(({ name, path, allowed }) => ({
       name: `layer-dependency-direction-chat-${name}`,
       severity: "error",
-      from: { path },
-      to: { path: legacyChat, ...(allowed.length && { pathNot: allowed }) },
+      from: { path, pathNot: testCode },
+      to: { path: chatModules, pathNot: [testCode, ...allowed] },
     })),
     {
       name: "no-forbidden-imports-axios",

@@ -8,18 +8,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ICruiseResult } from "dependency-cruiser";
 import { expect, it } from "vitest";
 
-it("allows Socket.IO type references and rejects runtime imports outside socket.ts", () => {
+function cruiseSources(sources: Record<string, string>) {
   const root = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), "dependency-cruiser-"));
 
   try {
     const socketPackage = join(fixture, "node_modules/socket.io-client");
     mkdirSync(socketPackage, { recursive: true });
-    mkdirSync(join(fixture, "src/lib"), { recursive: true });
     symlinkSync(
       join(root, "node_modules/typescript"),
       join(fixture, "node_modules/typescript"),
@@ -34,28 +33,10 @@ it("allows Socket.IO type references and rejects runtime imports outside socket.
       copyFileSync(join(root, file), join(fixture, file));
     }
 
-    const query = 'export type SocketType = import("socket.io-client").Socket;';
-    const dynamic = 'export const loadSocket = () => import("socket.io-client");';
-    const typeImportEquals = 'import type socket = require("socket.io-client");';
-    const runtimeImports = {
-      "mixed.ts": 'import { io, type Socket } from "socket.io-client";',
-      "default-and-type.ts": 'import client, { type Socket } from "socket.io-client";',
-      "dynamic.ts": dynamic,
-      "query-and-dynamic.ts": `${query}\n${dynamic}`,
-      "runtime-import-equals.cts": 'import socket = require("socket.io-client");',
-      "type-import-equals-and-require.cts": `${typeImportEquals}\nrequire("socket.io-client");`,
-    };
-    const sources = {
-      ...runtimeImports,
-      "type-only.ts": 'import type { Socket } from "socket.io-client";',
-      "inline-type.ts": 'import { type Socket } from "socket.io-client";',
-      "type-query.ts": query,
-      "type-import-equals.cts": typeImportEquals,
-      "lib/socket.ts": `${query}\n${dynamic}`,
-      "socket.test.ts": dynamic,
-    };
     for (const [file, code] of Object.entries(sources)) {
-      writeFileSync(join(fixture, "src", file), code);
+      const path = join(fixture, "src", file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, code);
     }
 
     const result = spawnSync(
@@ -70,17 +51,84 @@ it("allows Socket.IO type references and rejects runtime imports outside socket.
     expect(result.error).toBeUndefined();
     expect(result.stderr).toBe("");
     const { summary } = JSON.parse(result.stdout) as ICruiseResult;
-    expect(summary.violations.map(({ from }) => from).sort()).toEqual(
-      Object.keys(runtimeImports).map((file) => `src/${file}`).sort(),
-    );
-    for (const violation of summary.violations) {
-      expect(violation).toMatchObject({
-        to: "node_modules/socket.io-client/index.js",
-        rule: { severity: "error" },
-      });
-      expect(violation.rule.name).toMatch(/^no-forbidden-imports-socket-io-client/);
-    }
+    return summary.violations;
   } finally {
     rmSync(fixture, { recursive: true, force: true });
+  }
+}
+
+it("allows Socket.IO type references and rejects runtime imports outside socket.ts", () => {
+  const query = 'export type SocketType = import("socket.io-client").Socket;';
+  const dynamic = 'export const loadSocket = () => import("socket.io-client");';
+  const typeImportEquals = 'import type socket = require("socket.io-client");';
+  const runtimeImports = {
+    "mixed.ts": 'import { io, type Socket } from "socket.io-client";',
+    "default-and-type.ts": 'import client, { type Socket } from "socket.io-client";',
+    "dynamic.ts": dynamic,
+    "features/chat/socket.ts": dynamic,
+    "query-and-dynamic.ts": `${query}\n${dynamic}`,
+    "runtime-import-equals.cts": 'import socket = require("socket.io-client");',
+    "type-import-equals-and-require.cts": `${typeImportEquals}\nrequire("socket.io-client");`,
+  };
+  const violations = cruiseSources({
+    ...runtimeImports,
+    "type-only.ts": 'import type { Socket } from "socket.io-client";',
+    "inline-type.ts": 'import { type Socket } from "socket.io-client";',
+    "type-query.ts": query,
+    "type-import-equals.cts": typeImportEquals,
+    "lib/socket.ts": `${query}\n${dynamic}`,
+    "socket.test.ts": dynamic,
+  });
+
+  expect(violations.map(({ from }) => from).sort()).toEqual(
+    Object.keys(runtimeImports).map((file) => `src/${file}`).sort(),
+  );
+  for (const violation of violations) {
+    expect(violation).toMatchObject({
+      to: "node_modules/socket.io-client/index.js",
+      rule: { severity: "error" },
+    });
+    expect(violation.rule.name).toMatch(/^no-forbidden-imports-socket-io-client/);
+  }
+});
+
+const legacyChat = {
+  ui: "components/chat-room.tsx",
+  hook: "hooks/use-chat-room.ts",
+  socket: "lib/socket.ts",
+  protocol: "lib/chat-protocol.ts",
+};
+const movedChat = {
+  ui: "features/chat/chat-room.tsx",
+  hook: "features/chat/hooks/internal/use-chat-room.ts",
+  socket: "features/chat/socket.ts",
+  protocol: "features/chat/lib/chat-protocol.ts",
+};
+
+it.each([
+  ["legacy to legacy", legacyChat, legacyChat],
+  ["legacy to moved", legacyChat, movedChat],
+  ["moved to legacy", movedChat, legacyChat],
+  ["moved to moved", movedChat, movedChat],
+] as const)("enforces Chat layer direction from %s paths without a cycle", (_, from, to) => {
+  const at = (file: string) => `@/${file.replace(/\.tsx?$/, "")}`;
+  const violations = cruiseSources({
+    [from.protocol]: `export type { ChatRoom } from "${at(to.ui)}";`,
+    [to.ui]: `export { useChatRoom as ChatRoom } from "${at(from.hook)}";
+export { createSocket } from "${at(to.socket)}";`,
+    [from.hook]: `export { createSocket as useChatRoom } from "${at(to.socket)}";`,
+    [to.socket]: "export function createSocket() {}",
+  });
+
+  expect(violations).toHaveLength(2);
+  for (const [layer, source, target] of [
+    ["protocol", from.protocol, to.ui],
+    ["ui", to.ui, to.socket],
+  ]) {
+    const violation = violations.find(({ from }) => from === `src/${source}`);
+    expect(violation).toMatchObject({
+      to: `src/${target}`,
+      rule: { severity: "error", name: `layer-dependency-direction-chat-${layer}` },
+    });
   }
 });
