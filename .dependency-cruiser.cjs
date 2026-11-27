@@ -8,24 +8,36 @@ const source = "^src/";
 const testCode = "(?:^|/)(?:__tests__|tests)/|\\.(?:test|spec)\\.[cm]?[jt]sx?$";
 const production = { path: source, pathNot: testCode };
 
-// Match the same module at its original location or anywhere in the Chat feature.
-function chatModulePath(legacyDirectory, filePattern) {
-  const featureRoot = "src/features/chat/";
-  return `^(?:src/${legacyDirectory}/|${featureRoot}|${featureRoot}.*/)${filePattern}$`;
+const chatFeature = "^src/features/chat/";
+const chatLayerDirectories = {
+  ui: "components|ui",
+  hooks: "hooks",
+  store: "store|stores",
+  protocol: "protocol",
+  socket: "socket",
+};
+const declaredChatLayers = Object.values(chatLayerDirectories).join("|");
+
+// A layer directory takes precedence over filename conventions for moved files.
+function chatModulePath(layer, legacyDirectory, legacyFile, movedFile = legacyFile) {
+  const layerDirectory = `(?:${chatLayerDirectories[layer]})/`;
+  const otherLocation = `(?!(?:${declaredChatLayers})/)(?:.*/|)`;
+  return `(?:^src/${legacyDirectory}/${legacyFile}$|${chatFeature}(?:${layerDirectory}|${otherLocation}${movedFile}$))`;
 }
 
-const chatUi = chatModulePath("components", "chat-room\\.tsx");
-const chatHooks = chatModulePath("hooks", "use-chat-(?:room|socket)\\.ts");
-const chatStore = chatModulePath("stores", "chat-ui-store\\.ts");
-const chatProtocol = chatModulePath("lib", "chat-protocol\\.ts");
-const chatSocket = chatModulePath("lib", "socket\\.ts");
-const chatModules = [chatUi, chatHooks, chatStore, chatProtocol, chatSocket];
+const chatUi = chatModulePath("ui", "components", "chat-room\\.tsx", "[^/]+\\.[jt]sx");
+const chatHooks = chatModulePath("hooks", "hooks", "use-chat-(?:room|socket)\\.ts", "use-[^/]+\\.[jt]s");
+const chatStore = chatModulePath("store", "stores", "chat-ui-store\\.ts");
+const chatProtocol = chatModulePath("protocol", "lib", "chat-protocol\\.ts");
+const chatSocket = chatModulePath("socket", "lib", "socket\\.ts");
+const chatLayerModules = [chatUi, chatHooks, chatStore, chatProtocol, chatSocket];
+const chatModules = [...chatLayerModules, chatFeature];
 const socketPackage = "socket\\.io-client(?:/|$)";
 const socketTarget = `^(?:node_modules/)?${socketPackage}`;
 const socketSpecifier = new RegExp(`^(?:(?:.*/)?node_modules/)?${socketPackage}`);
 const socketSourceExclusions = [testCode, "^src/lib/socket\\.ts$"];
 const socketExcludedSource = new RegExp(socketSourceExclusions.join("|"));
-const features = [...chatModules, "^src/features/[^/]+/"];
+const features = [...chatLayerModules, "^src/features/[^/]+/"];
 const sharedHttp = "^src/lib/http\\.ts$";
 const shared = [
   sharedHttp,
@@ -38,12 +50,11 @@ const featureDirectory = join(__dirname, "src/features");
 const featurePaths = new Map([["chat", chatModules]]);
 if (existsSync(featureDirectory)) {
   for (const entry of readdirSync(featureDirectory, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || entry.name === "chat") continue;
 
     // Keep literal dollar signs out of dependency-cruiser's $n substitutions.
     const directory = RegExp.escape(entry.name).replaceAll("\\$", "\\x24");
-    const paths = featurePaths.get(entry.name) ?? [];
-    featurePaths.set(entry.name, [...paths, `^src/features/${directory}/`]);
+    featurePaths.set(entry.name, [`^src/features/${directory}/`]);
   }
 }
 
@@ -61,6 +72,8 @@ const chatLayers = [
     allowed: [chatProtocol],
   },
   { name: "protocol", path: chatProtocol, allowed: [] },
+  // Require a known layer for dependencies between Chat modules.
+  { name: "unclassified", path: chatFeature, pathNot: chatLayerModules, allowed: [] },
 ];
 
 function isSocketSpecifier(node) {
@@ -150,10 +163,10 @@ module.exports = {
       from: { path: [...features, ...shared], pathNot: testCode },
       to: { path: app },
     },
-    ...chatLayers.map(({ name, path, allowed }) => ({
+    ...chatLayers.map(({ name, path, pathNot = [], allowed }) => ({
       name: `layer-dependency-direction-chat-${name}`,
       severity: "error",
-      from: { path, pathNot: testCode },
+      from: { path, pathNot: [testCode, ...pathNot] },
       to: { path: chatModules, pathNot: [testCode, ...allowed] },
     })),
     {

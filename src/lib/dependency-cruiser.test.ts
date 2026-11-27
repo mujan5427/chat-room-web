@@ -105,6 +105,59 @@ const movedChat = {
   protocol: "features/chat/lib/chat-protocol.ts",
 };
 
+it("rejects imports across old and new Chat layers for newly named components", () => {
+  const view = "features/chat/components/chat-panel.tsx";
+  const violations = cruiseSources({
+    [legacyChat.protocol]: `import type { ChatPanel } from "@/features/chat/components/chat-panel";
+export type Panel = typeof ChatPanel;`,
+    [view]: `import { createSocket } from "@/lib/socket";
+export const ChatPanel = createSocket;`,
+    [legacyChat.socket]: "export function createSocket() {}",
+  });
+
+  expect(violations).toHaveLength(2);
+  expect(violations.find(({ from }) => from === `src/${legacyChat.protocol}`)).toMatchObject({
+    to: `src/${view}`,
+    rule: { severity: "error", name: "layer-dependency-direction-chat-protocol" },
+  });
+  expect(violations.find(({ from }) => from === `src/${view}`)).toMatchObject({
+    to: `src/${legacyChat.socket}`,
+    rule: { severity: "error", name: "layer-dependency-direction-chat-ui" },
+  });
+});
+
+it("allows the existing dependency direction for newly named Chat modules", () => {
+  const violations = cruiseSources({
+    "features/chat/panel.tsx": 'export * from "./hooks/reconnect";',
+    "features/chat/hooks/reconnect.ts": `export * from "../socket/connect";
+export * from "../stores/preferences";`,
+    "features/chat/socket/connect.ts": 'export * from "../protocol/decode";',
+    "features/chat/stores/preferences.ts": 'export * from "../protocol/decode";',
+    "features/chat/protocol/decode.ts": "export function decode() {}",
+  });
+
+  expect(violations).toEqual([]);
+});
+
+it("reports Chat dependencies with an unclassified source or target", () => {
+  const helper = "features/chat/helper.ts";
+  const violations = cruiseSources({
+    [legacyChat.protocol]: 'export * from "@/features/chat/helper";',
+    [helper]: 'export * from "@/lib/socket";',
+    [legacyChat.socket]: "export function createSocket() {}",
+  });
+
+  expect(violations).toHaveLength(2);
+  expect(violations.find(({ from }) => from === `src/${legacyChat.protocol}`)).toMatchObject({
+    to: `src/${helper}`,
+    rule: { severity: "error", name: "layer-dependency-direction-chat-protocol" },
+  });
+  expect(violations.find(({ from }) => from === `src/${helper}`)).toMatchObject({
+    to: `src/${legacyChat.socket}`,
+    rule: { severity: "error", name: "layer-dependency-direction-chat-unclassified" },
+  });
+});
+
 it.each([
   ["legacy to legacy", legacyChat, legacyChat],
   ["legacy to moved", legacyChat, movedChat],
