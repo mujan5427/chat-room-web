@@ -18,6 +18,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run lint:deps
       - run: npm run build -- --analyze
       - name: Upload bundle diagnostics and client chunks
         uses: actions/upload-artifact@v4

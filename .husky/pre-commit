@@ -1,1 +1,4 @@
+set -e
+
 sh scripts/check-protected.sh
+npm run lint:deps
