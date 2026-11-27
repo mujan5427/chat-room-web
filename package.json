@@ -1,6 +1,6 @@
 {
   "name": "chat-room-web",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "api:generate": "NODE_USE_ENV_PROXY=1 node --experimental-strip-types scripts/generate-api.mts",
