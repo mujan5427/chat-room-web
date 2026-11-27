@@ -197,6 +197,8 @@ module.exports = {
   options: {
     tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: true,
+    // Keep package paths under node_modules when the pre-commit snapshot links it.
+    preserveSymlinks: true,
     doNotFollow: { path: "(?:^|/)node_modules/" },
   },
 };
