@@ -1,1 +1,29 @@
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
 sh scripts/check-protected.sh
+
+if [ ! -d "$root/node_modules" ]; then
+  printf '%s\n' 'Dependency check failed: run npm ci to install dependencies.' >&2
+  exit 1
+fi
+
+snapshot=$(CDPATH= cd "${TMPDIR:-/tmp}" && mktemp -d "$PWD/chat-room-deps.XXXXXXXX")
+trap 'rm -rf "$snapshot"' 0
+trap 'exit 1' HUP INT TERM
+
+# Write the commit tree from a copy so Git leaves the active index untouched.
+# Reading the tree back also drops intent-to-add entries, which aren't committed.
+cp "$(git rev-parse --git-path index)" "$snapshot/index"
+tree=$(GIT_INDEX_FILE="$snapshot/index" git write-tree)
+GIT_INDEX_FILE="$snapshot/index" git read-tree --reset "$tree"
+mkdir "$snapshot/tree"
+GIT_INDEX_FILE="$snapshot/index" git --work-tree="$snapshot/tree" \
+  checkout-index --all --ignore-skip-worktree-bits
+
+ln -s "$root/node_modules" "$snapshot/tree/"
+(
+  cd "$snapshot/tree"
+  npm run lint:deps
+)
