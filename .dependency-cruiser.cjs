@@ -2,11 +2,11 @@ const { existsSync, globSync, readFileSync, readdirSync } =
   process.getBuiltinModule("node:fs");
 const { createRequire } = process.getBuiltinModule("node:module");
 const { join } = process.getBuiltinModule("node:path");
-const ts = createRequire(__filename)("typescript");
-
-const source = "^src/";
-const testCode = "^tests/|(?:^|/)__tests__/|\\.(?:test|spec)\\.[cm]?[jt]sx?$";
-const production = { path: source, pathNot: testCode };
+const requireFromConfig = createRequire(__filename);
+const ts = requireFromConfig("typescript");
+const { source, testCode, nodeModules, production } = requireFromConfig(
+  "./scripts/dependency-paths.cjs",
+);
 
 const chatFeature = "^src/features/chat/";
 const chatLayerDirectories = {
@@ -139,12 +139,6 @@ const socketRuntimeSources = globSync("src/**/*.{js,jsx,ts,tsx,cjs,cts,mjs,mts}"
 
 module.exports = {
   forbidden: [
-    {
-      name: "no-circular-dependencies",
-      severity: "error",
-      from: production,
-      to: { ...production, circular: true, viaOnly: production },
-    },
     ...Array.from(featurePaths, ([name, paths]) => ({
       name: `no-cross-feature-dependencies-${name}`,
       severity: "error",
@@ -212,6 +206,6 @@ module.exports = {
     tsPreCompilationDeps: true,
     // Keep package paths under node_modules when the pre-commit snapshot links it.
     preserveSymlinks: true,
-    doNotFollow: { path: "(?:^|/)node_modules/" },
+    doNotFollow: { path: nodeModules },
   },
 };

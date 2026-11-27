@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "lint:deps": "depcruise --config .dependency-cruiser.cjs src/",
+    "lint:deps": "node scripts/lint-deps.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

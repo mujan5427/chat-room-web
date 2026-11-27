@@ -19,6 +19,8 @@ const trackedFiles = [
   ".protected-paths",
   "package.json",
   "scripts/check-protected.sh",
+  "scripts/dependency-paths.cjs",
+  "scripts/lint-deps.mjs",
   "tsconfig.json",
 ];
 const source = "src/probe.ts";

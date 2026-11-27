@@ -22,18 +22,24 @@ function cruiseSources(
   try {
     const socketPackage = join(fixture, "node_modules/socket.io-client");
     mkdirSync(socketPackage, { recursive: true });
-    symlinkSync(
-      join(root, "node_modules/typescript"),
-      join(fixture, "node_modules/typescript"),
-      "junction",
-    );
+    for (const name of ["typescript", "dependency-cruiser"]) {
+      const path = `node_modules/${name}`;
+      symlinkSync(join(root, path), join(fixture, path), "junction");
+    }
     writeFileSync(
       join(socketPackage, "package.json"),
       '{"name":"socket.io-client","main":"index.js"}',
     );
     writeFileSync(join(socketPackage, "index.js"), "export const io = () => ({});");
-    for (const file of [".dependency-cruiser.cjs", "tsconfig.json"]) {
-      copyFileSync(join(root, file), join(fixture, file));
+    for (const file of [
+      ".dependency-cruiser.cjs",
+      "scripts/dependency-paths.cjs",
+      "scripts/lint-deps.mjs",
+      "tsconfig.json",
+    ]) {
+      const target = join(fixture, file);
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(join(root, file), target);
     }
 
     const sourceFiles = Object.entries(sources).map(
@@ -48,8 +54,7 @@ function cruiseSources(
     const result = spawnSync(
       process.execPath,
       [
-        join(root, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"),
-        "--config", ".dependency-cruiser.cjs", "--output-type", "json", "src/",
+        "scripts/lint-deps.mjs", "--output-type", "json",
       ],
       { cwd: fixture, encoding: "utf8", timeout: 15_000 },
     );
@@ -57,11 +62,52 @@ function cruiseSources(
     expect(result.error).toBeUndefined();
     expect(result.stderr).toBe("");
     const { summary } = JSON.parse(result.stdout) as ICruiseResult;
+    expect(result.status).toBe(summary.error > 0 ? 1 : 0);
     return summary.violations;
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
 }
+
+it.each([
+  { name: "reports a type-only src cycle alongside cycles through scripts", includeCycle: true },
+  { name: "allows cycles that all pass through scripts", includeCycle: false },
+])("$name", ({ includeCycle }) => {
+  const bridgeImport = 'import type { Bridge } from "../scripts/bridge";';
+  const violations = cruiseSources({
+    "a.ts": `${bridgeImport}
+import type { B } from "@/b";
+export type A = { next?: B; bridge?: Bridge };`,
+    "b.ts": `${bridgeImport}
+import type { C } from "@/c";
+export type B = { next?: C; bridge?: Bridge };`,
+    "c.ts": includeCycle ? `${bridgeImport}
+import type { A } from "@/a";
+export type C = { next?: A; bridge?: Bridge };` : `${bridgeImport}
+export type C = { bridge?: Bridge };`,
+  }, {
+    "scripts/bridge.ts": `import type { A } from "@/a";
+import type { B } from "@/b";
+import type { C } from "@/c";
+export type Bridge = A | B | C;`,
+  });
+
+  const cycles = violations.filter(({ rule }) => rule.name === "no-circular-dependencies");
+  if (includeCycle) {
+    expect(cycles).toHaveLength(1);
+    expect(cycles[0]).toMatchObject({
+      type: "cycle",
+      rule: { severity: "error" },
+      cycle: [
+        { name: "src/a.ts" },
+        { name: "src/b.ts" },
+        { name: "src/c.ts" },
+      ],
+    });
+  } else {
+    expect(violations).toEqual([]);
+  }
+});
 
 it("checks the tests route as production code and protects actual test files", () => {
   const socketImport = 'export { io } from "socket.io-client";';
