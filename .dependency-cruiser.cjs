@@ -5,7 +5,7 @@ const { join } = process.getBuiltinModule("node:path");
 const ts = createRequire(__filename)("typescript");
 
 const source = "^src/";
-const testCode = "(?:^|/)(?:__tests__|tests)/|\\.(?:test|spec)\\.[cm]?[jt]sx?$";
+const testCode = "^tests/|(?:^|/)__tests__/|\\.(?:test|spec)\\.[cm]?[jt]sx?$";
 const production = { path: source, pathNot: testCode };
 
 const chatFeature = "^src/features/chat/";

@@ -12,7 +12,10 @@ import { dirname, join } from "node:path";
 import type { ICruiseResult } from "dependency-cruiser";
 import { expect, it } from "vitest";
 
-function cruiseSources(sources: Record<string, string>) {
+function cruiseSources(
+  sources: Record<string, string>,
+  rootFiles: Record<string, string> = {},
+) {
   const root = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), "dependency-cruiser-"));
 
@@ -33,8 +36,11 @@ function cruiseSources(sources: Record<string, string>) {
       copyFileSync(join(root, file), join(fixture, file));
     }
 
-    for (const [file, code] of Object.entries(sources)) {
-      const path = join(fixture, "src", file);
+    const sourceFiles = Object.entries(sources).map(
+      ([file, code]) => [`src/${file}`, code] as const,
+    );
+    for (const [file, code] of [...sourceFiles, ...Object.entries(rootFiles)]) {
+      const path = join(fixture, file);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, code);
     }
@@ -56,6 +62,50 @@ function cruiseSources(sources: Record<string, string>) {
     rmSync(fixture, { recursive: true, force: true });
   }
 }
+
+it("checks the tests route as production code and protects actual test files", () => {
+  const socketImport = 'export { io } from "socket.io-client";';
+  const testFiles = [
+    "src/app/tests/page.test.tsx",
+    "src/app/tests/example.spec.ts",
+    "src/app/__tests__/helper.ts",
+    "tests/helper.ts",
+  ];
+  const violations = cruiseSources(
+    {
+      "app/tests/page.tsx": `${socketImport}\nexport * from "./cycle";`,
+      "app/tests/cycle.ts": 'export * from "./page";',
+      "app/page.tsx": `export * from "./tests/page";
+export * from "./tests/page.test";
+export * from "./tests/example.spec";
+export * from "./__tests__/helper";
+export * from "../../tests/helper";`,
+      "app/tests/page.test.tsx": socketImport,
+      "app/tests/example.spec.ts": socketImport,
+      "app/__tests__/helper.ts": socketImport,
+    },
+    { "tests/helper.ts": socketImport },
+  );
+
+  const cycles = violations
+    .filter(({ rule }) => rule.name === "no-circular-dependencies")
+    .map(({ from, to }) => [from, to].sort());
+  expect(cycles).toContainEqual([
+    "src/app/tests/cycle.ts",
+    "src/app/tests/page.tsx",
+  ]);
+  const runtimeImports = violations.filter(({ rule }) =>
+    rule.name.startsWith("no-forbidden-imports-socket-io-client"),
+  );
+  expect(runtimeImports.map(({ from }) => from)).toEqual(["src/app/tests/page.tsx"]);
+  const testImports = violations.filter(
+    ({ rule }) => rule.name === "no-forbidden-imports-tests",
+  );
+  for (const { from } of testImports) {
+    expect(from).toBe("src/app/page.tsx");
+  }
+  expect(testImports.map(({ to }) => to).sort()).toEqual(testFiles.sort());
+});
 
 it("allows Socket.IO type references and rejects runtime imports outside socket.ts", () => {
   const query = 'export type SocketType = import("socket.io-client").Socket;';
